@@ -1,0 +1,476 @@
+import java.io.*;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.*;
+
+/**
+ * Hotel Reservation System
+ * Console-based OOP application with CSV file persistence.
+ *
+ * Compile: javac HotelReservationSystem.java
+ * Run:     java HotelReservationSystem
+ */
+public class HotelReservationSystem {
+    private static final String BOOKINGS_FILE = "bookings.csv";
+    private static final Scanner SCANNER = new Scanner(System.in);
+    private static final List<Room> ROOMS = new ArrayList<Room>();
+    private static final List<Booking> BOOKINGS = new ArrayList<Booking>();
+    private static int nextBookingId = 1001;
+
+    public static void main(String[] args) {
+        initializeRooms();
+        loadBookings();
+
+        System.out.println("======================================");
+        System.out.println("        HOTEL RESERVATION SYSTEM");
+        System.out.println("======================================");
+
+        boolean running = true;
+        while (running) {
+            showMenu();
+            int choice = readInt("Select an option: ");
+
+            switch (choice) {
+                case 1:
+                    searchAvailableRooms();
+                    break;
+                case 2:
+                    makeReservation();
+                    break;
+                case 3:
+                    viewBookingDetails();
+                    break;
+                case 4:
+                    cancelReservation();
+                    break;
+                case 5:
+                    displayAllBookings();
+                    break;
+                case 6:
+                    displayRooms();
+                    break;
+                case 7:
+                    saveBookings();
+                    running = false;
+                    System.out.println("Data saved. Thank you for using the system.");
+                    break;
+                default:
+                    System.out.println("Invalid option. Please select 1-7.");
+            }
+        }
+        SCANNER.close();
+    }
+
+    private static void initializeRooms() {
+        // Demo inventory. Add or modify rooms here.
+        ROOMS.add(new Room(101, RoomCategory.STANDARD, 2500.00));
+        ROOMS.add(new Room(102, RoomCategory.STANDARD, 2500.00));
+        ROOMS.add(new Room(103, RoomCategory.STANDARD, 2500.00));
+        ROOMS.add(new Room(201, RoomCategory.DELUXE, 4000.00));
+        ROOMS.add(new Room(202, RoomCategory.DELUXE, 4000.00));
+        ROOMS.add(new Room(301, RoomCategory.SUITE, 7000.00));
+    }
+
+    private static void showMenu() {
+        System.out.println("\n--------------- MAIN MENU ---------------");
+        System.out.println("1. Search available rooms");
+        System.out.println("2. Make a reservation");
+        System.out.println("3. View booking details");
+        System.out.println("4. Cancel a reservation");
+        System.out.println("5. View all reservations");
+        System.out.println("6. View room inventory");
+        System.out.println("7. Save and exit");
+        System.out.println("-----------------------------------------");
+    }
+
+    private static void displayRooms() {
+        System.out.println("\nROOM INVENTORY");
+        System.out.printf("%-10s %-15s %-15s%n", "Room No.", "Category", "Rate/Night");
+        System.out.println("------------------------------------------");
+        for (Room room : ROOMS) {
+            System.out.printf("%-10d %-15s Rs. %-10.2f%n",
+                    room.getRoomNumber(), room.getCategory(), room.getRatePerNight());
+        }
+    }
+
+    private static void searchAvailableRooms() {
+        System.out.println("\nSEARCH AVAILABLE ROOMS");
+        LocalDate checkIn = readDate("Check-in date (YYYY-MM-DD): ");
+        LocalDate checkOut = readDate("Check-out date (YYYY-MM-DD): ");
+
+        if (!validDateRange(checkIn, checkOut)) {
+            System.out.println("Invalid dates. Check-out must be after check-in, and check-in cannot be in the past.");
+            return;
+        }
+
+        RoomCategory category = readCategoryOrAll();
+        List<Room> available = findAvailableRooms(checkIn, checkOut, category);
+
+        if (available.isEmpty()) {
+            System.out.println("No rooms are available for the selected dates/category.");
+            return;
+        }
+
+        System.out.println("\nAvailable rooms:");
+        System.out.printf("%-10s %-15s %-15s %-15s%n",
+                "Room No.", "Category", "Rate/Night", "Total Price");
+        for (Room room : available) {
+            long nights = java.time.temporal.ChronoUnit.DAYS.between(checkIn, checkOut);
+            System.out.printf("%-10d %-15s Rs. %-10.2f Rs. %-10.2f%n",
+                    room.getRoomNumber(), room.getCategory(), room.getRatePerNight(),
+                    room.getRatePerNight() * nights);
+        }
+    }
+
+    private static void makeReservation() {
+        System.out.println("\nMAKE A RESERVATION");
+        String guestName = readNonEmpty("Guest full name: ");
+        String phone = readNonEmpty("Contact number: ");
+        LocalDate checkIn = readDate("Check-in date (YYYY-MM-DD): ");
+        LocalDate checkOut = readDate("Check-out date (YYYY-MM-DD): ");
+
+        if (!validDateRange(checkIn, checkOut)) {
+            System.out.println("Invalid dates. Check-out must be after check-in, and check-in cannot be in the past.");
+            return;
+        }
+
+        RoomCategory category = readCategoryOrAll();
+        List<Room> available = findAvailableRooms(checkIn, checkOut, category);
+        if (available.isEmpty()) {
+            System.out.println("Sorry, no rooms are available for those dates.");
+            return;
+        }
+
+        System.out.println("\nAvailable rooms:");
+        for (Room room : available) {
+            System.out.printf("Room %d | %s | Rs. %.2f per night%n",
+                    room.getRoomNumber(), room.getCategory(), room.getRatePerNight());
+        }
+
+        int roomNumber = readInt("Enter room number to book: ");
+        Room selectedRoom = findRoomByNumber(roomNumber);
+        if (selectedRoom == null || !available.contains(selectedRoom)) {
+            System.out.println("Invalid selection. Please search again and choose an available room.");
+            return;
+        }
+
+        long nights = java.time.temporal.ChronoUnit.DAYS.between(checkIn, checkOut);
+        double total = selectedRoom.getRatePerNight() * nights;
+
+        System.out.println("\nBOOKING SUMMARY");
+        System.out.println("Guest: " + guestName);
+        System.out.println("Room: " + selectedRoom.getRoomNumber() + " (" + selectedRoom.getCategory() + ")");
+        System.out.println("Stay: " + checkIn + " to " + checkOut + " (" + nights + " night(s))");
+        System.out.printf("Total amount: Rs. %.2f%n", total);
+
+        if (!simulatePayment(total)) {
+            System.out.println("Payment unsuccessful. Reservation was not created.");
+            return;
+        }
+
+        Booking booking = new Booking(nextBookingId++, guestName, phone,
+                selectedRoom.getRoomNumber(), checkIn, checkOut, total, "CONFIRMED");
+        BOOKINGS.add(booking);
+        saveBookings();
+
+        System.out.println("\nReservation confirmed successfully!");
+        printBooking(booking);
+    }
+
+    private static boolean simulatePayment(double amount) {
+        System.out.println("\nPAYMENT SIMULATION");
+        System.out.printf("Amount payable: Rs. %.2f%n", amount);
+        System.out.println("1. Simulate successful payment");
+        System.out.println("2. Simulate failed payment");
+        int choice = readInt("Choose payment result: ");
+
+        if (choice == 1) {
+            String method = readPaymentMethod();
+            System.out.println("Payment of Rs. " + String.format(Locale.US, "%.2f", amount)
+                    + " simulated successfully via " + method + ".");
+            return true;
+        }
+        System.out.println("Payment declined/cancelled.");
+        return false;
+    }
+
+    private static String readPaymentMethod() {
+        System.out.println("Payment method: 1. UPI  2. Card  3. Cash");
+        int choice = readInt("Select payment method: ");
+        switch (choice) {
+            case 1: return "UPI";
+            case 2: return "Card";
+            case 3: return "Cash";
+            default:
+                System.out.println("Unknown method. Recorded as Other.");
+                return "Other";
+        }
+    }
+
+    private static void viewBookingDetails() {
+        int id = readInt("Enter booking ID: ");
+        Booking booking = findBookingById(id);
+        if (booking == null) {
+            System.out.println("Booking not found.");
+        } else {
+            printBooking(booking);
+        }
+    }
+
+    private static void cancelReservation() {
+        int id = readInt("Enter booking ID to cancel: ");
+        Booking booking = findBookingById(id);
+
+        if (booking == null) {
+            System.out.println("Booking not found.");
+            return;
+        }
+        if (!"CONFIRMED".equals(booking.getStatus())) {
+            System.out.println("This booking is already cancelled.");
+            return;
+        }
+
+        System.out.println("Reservation for " + booking.getGuestName()
+                + " (Room " + booking.getRoomNumber() + ")");
+        System.out.println("1. Confirm cancellation");
+        System.out.println("2. Keep reservation");
+        int choice = readInt("Choose an option: ");
+
+        if (choice == 1) {
+            booking.setStatus("CANCELLED");
+            saveBookings();
+            System.out.println("Reservation cancelled. The room is available again for those dates.");
+            System.out.println("Note: This demo does not process an actual refund.");
+        } else {
+            System.out.println("Cancellation abandoned. Reservation remains confirmed.");
+        }
+    }
+
+    private static void displayAllBookings() {
+        if (BOOKINGS.isEmpty()) {
+            System.out.println("No reservations have been recorded.");
+            return;
+        }
+
+        System.out.println("\nALL RESERVATIONS");
+        System.out.printf("%-10s %-20s %-10s %-12s %-12s %-12s%n",
+                "Booking", "Guest", "Room", "Check-in", "Check-out", "Status");
+        System.out.println("--------------------------------------------------------------------------------");
+        for (Booking booking : BOOKINGS) {
+            System.out.printf("%-10d %-20s %-10d %-12s %-12s %-12s%n",
+                    booking.getBookingId(), shorten(booking.getGuestName(), 19),
+                    booking.getRoomNumber(), booking.getCheckIn(),
+                    booking.getCheckOut(), booking.getStatus());
+        }
+    }
+
+    private static List<Room> findAvailableRooms(LocalDate checkIn, LocalDate checkOut,
+                                                  RoomCategory category) {
+        List<Room> available = new ArrayList<Room>();
+        for (Room room : ROOMS) {
+            if (category != null && room.getCategory() != category) continue;
+
+            boolean isAvailable = true;
+            for (Booking booking : BOOKINGS) {
+                if (booking.getRoomNumber() == room.getRoomNumber()
+                        && "CONFIRMED".equals(booking.getStatus())
+                        && datesOverlap(checkIn, checkOut,
+                                        booking.getCheckIn(), booking.getCheckOut())) {
+                    isAvailable = false;
+                    break;
+                }
+            }
+            if (isAvailable) available.add(room);
+        }
+        return available;
+    }
+
+    // Checkout is exclusive: one guest may check out on the same day another checks in.
+    private static boolean datesOverlap(LocalDate start1, LocalDate end1,
+                                        LocalDate start2, LocalDate end2) {
+        return start1.isBefore(end2) && start2.isBefore(end1);
+    }
+
+    private static boolean validDateRange(LocalDate checkIn, LocalDate checkOut) {
+        return !checkIn.isBefore(LocalDate.now()) && checkOut.isAfter(checkIn);
+    }
+
+    private static RoomCategory readCategoryOrAll() {
+        System.out.println("Room category: 1. Standard  2. Deluxe  3. Suite  4. Any");
+        int choice = readInt("Select category: ");
+        switch (choice) {
+            case 1: return RoomCategory.STANDARD;
+            case 2: return RoomCategory.DELUXE;
+            case 3: return RoomCategory.SUITE;
+            case 4: return null;
+            default:
+                System.out.println("Invalid category. Showing all categories.");
+                return null;
+        }
+    }
+
+    private static Room findRoomByNumber(int roomNumber) {
+        for (Room room : ROOMS) {
+            if (room.getRoomNumber() == roomNumber) return room;
+        }
+        return null;
+    }
+
+    private static Booking findBookingById(int id) {
+        for (Booking booking : BOOKINGS) {
+            if (booking.getBookingId() == id) return booking;
+        }
+        return null;
+    }
+
+    private static void printBooking(Booking booking) {
+        Room room = findRoomByNumber(booking.getRoomNumber());
+        System.out.println("\n========== BOOKING DETAILS ==========");
+        System.out.println("Booking ID : " + booking.getBookingId());
+        System.out.println("Guest      : " + booking.getGuestName());
+        System.out.println("Contact    : " + booking.getPhone());
+        System.out.println("Room       : " + booking.getRoomNumber());
+        System.out.println("Category   : " + (room == null ? "Unknown" : room.getCategory()));
+        System.out.println("Check-in   : " + booking.getCheckIn());
+        System.out.println("Check-out  : " + booking.getCheckOut());
+        System.out.printf("Total      : Rs. %.2f%n", booking.getTotalAmount());
+        System.out.println("Status     : " + booking.getStatus());
+        System.out.println("=====================================");
+    }
+
+    private static void loadBookings() {
+        File file = new File(BOOKINGS_FILE);
+        if (!file.exists()) return;
+
+        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.trim().isEmpty() || line.startsWith("bookingId,")) continue;
+                String[] p = line.split(",", -1);
+                if (p.length != 9) {
+                    System.out.println("Skipping invalid booking record: " + line);
+                    continue;
+                }
+                try {
+                    Booking booking = new Booking(
+                            Integer.parseInt(p[0]), p[1], p[2], Integer.parseInt(p[3]),
+                            LocalDate.parse(p[4]), LocalDate.parse(p[5]),
+                            Double.parseDouble(p[6]), p[7]);
+                    // p[8] is reserved for future extension / compatibility.
+                    BOOKINGS.add(booking);
+                    nextBookingId = Math.max(nextBookingId, booking.getBookingId() + 1);
+                } catch (RuntimeException ex) {
+                    System.out.println("Skipping unreadable booking record.");
+                }
+            }
+            System.out.println("Loaded " + BOOKINGS.size() + " booking(s) from " + BOOKINGS_FILE + ".");
+        } catch (IOException e) {
+            System.out.println("Could not read booking file: " + e.getMessage());
+        }
+    }
+
+    private static void saveBookings() {
+        try (PrintWriter writer = new PrintWriter(new FileWriter(BOOKINGS_FILE))) {
+            writer.println("bookingId,guestName,phone,roomNumber,checkIn,checkOut,totalAmount,status,extra");
+            for (Booking booking : BOOKINGS) {
+                writer.println(booking.toCsv() + ",");
+            }
+        } catch (IOException e) {
+            System.out.println("Error saving bookings: " + e.getMessage());
+        }
+    }
+
+    private static String readNonEmpty(String prompt) {
+        while (true) {
+            System.out.print(prompt);
+            String value = SCANNER.nextLine().trim();
+            if (!value.isEmpty() && value.indexOf(',') < 0) return value;
+            System.out.println("Please enter a non-empty value without commas.");
+        }
+    }
+
+    private static int readInt(String prompt) {
+        while (true) {
+            System.out.print(prompt);
+            try {
+                return Integer.parseInt(SCANNER.nextLine().trim());
+            } catch (NumberFormatException e) {
+                System.out.println("Please enter a valid whole number.");
+            }
+        }
+    }
+
+    private static LocalDate readDate(String prompt) {
+        while (true) {
+            System.out.print(prompt);
+            try {
+                return LocalDate.parse(SCANNER.nextLine().trim());
+            } catch (DateTimeParseException e) {
+                System.out.println("Invalid date. Use YYYY-MM-DD (for example, 2027-01-15).");
+            }
+        }
+    }
+
+    private static String shorten(String value, int maxLength) {
+        return value.length() <= maxLength ? value : value.substring(0, maxLength - 3) + "...";
+    }
+
+    private enum RoomCategory {
+        STANDARD, DELUXE, SUITE
+    }
+
+    private static class Room {
+        private final int roomNumber;
+        private final RoomCategory category;
+        private final double ratePerNight;
+
+        Room(int roomNumber, RoomCategory category, double ratePerNight) {
+            this.roomNumber = roomNumber;
+            this.category = category;
+            this.ratePerNight = ratePerNight;
+        }
+
+        int getRoomNumber() { return roomNumber; }
+        RoomCategory getCategory() { return category; }
+        double getRatePerNight() { return ratePerNight; }
+    }
+
+    private static class Booking {
+        private final int bookingId;
+        private final String guestName;
+        private final String phone;
+        private final int roomNumber;
+        private final LocalDate checkIn;
+        private final LocalDate checkOut;
+        private final double totalAmount;
+        private String status;
+
+        Booking(int bookingId, String guestName, String phone, int roomNumber,
+                LocalDate checkIn, LocalDate checkOut, double totalAmount, String status) {
+            this.bookingId = bookingId;
+            this.guestName = guestName;
+            this.phone = phone;
+            this.roomNumber = roomNumber;
+            this.checkIn = checkIn;
+            this.checkOut = checkOut;
+            this.totalAmount = totalAmount;
+            this.status = status;
+        }
+
+        int getBookingId() { return bookingId; }
+        String getGuestName() { return guestName; }
+        String getPhone() { return phone; }
+        int getRoomNumber() { return roomNumber; }
+        LocalDate getCheckIn() { return checkIn; }
+        LocalDate getCheckOut() { return checkOut; }
+        double getTotalAmount() { return totalAmount; }
+        String getStatus() { return status; }
+        void setStatus(String status) { this.status = status; }
+
+        String toCsv() {
+            return bookingId + "," + guestName + "," + phone + "," + roomNumber + ","
+                    + checkIn + "," + checkOut + "," + totalAmount + "," + status;
+        }
+    }
+}
+
