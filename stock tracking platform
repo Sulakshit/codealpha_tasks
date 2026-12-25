@@ -1,0 +1,236 @@
+import java.util.*;
+import java.io.*;
+
+class Stock {
+    String name;
+    String symbol;
+    double price;
+
+    Stock(String name, String symbol, double price) {
+        this.name = name;
+        this.symbol = symbol;
+        this.price = price;
+    }
+
+    void display() {
+        System.out.println(symbol + " - " + name + " : Rs." + price);
+    }
+}
+
+class User {
+    String username;
+    double balance = 100000;
+    HashMap<String, Integer> portfolio = new HashMap<>();
+    HashMap<String, Double> purchasePrices = new HashMap<>();
+
+    User(String username) {
+        this.username = username;
+    }
+
+    void buyStock(Stock stock, int quantity) {
+        double cost = stock.price * quantity;
+
+        if (quantity <= 0) {
+            System.out.println("Invalid quantity!");
+            return;
+        }
+
+        if (balance >= cost) {
+            int oldQuantity = portfolio.getOrDefault(stock.symbol, 0);
+            double oldCost = purchasePrices.getOrDefault(stock.symbol, 0.0);
+
+            portfolio.put(stock.symbol, oldQuantity + quantity);
+            purchasePrices.put(stock.symbol,
+                    oldCost + cost);
+
+            balance -= cost;
+
+            System.out.println("Stock purchased successfully!");
+        } else {
+            System.out.println("Insufficient balance!");
+        }
+    }
+
+    void sellStock(Stock stock, int quantity) {
+        int owned = portfolio.getOrDefault(stock.symbol, 0);
+
+        if (quantity <= 0 || owned < quantity) {
+            System.out.println("Invalid quantity or insufficient stocks!");
+            return;
+        }
+
+        balance += stock.price * quantity;
+
+        double averagePrice =
+                purchasePrices.get(stock.symbol) / owned;
+
+        double remainingCost =
+                purchasePrices.get(stock.symbol) -
+                averagePrice * quantity;
+
+        portfolio.put(stock.symbol, owned - quantity);
+        purchasePrices.put(stock.symbol, remainingCost);
+
+        if (owned == quantity) {
+            portfolio.remove(stock.symbol);
+            purchasePrices.remove(stock.symbol);
+        }
+
+        System.out.println("Stock sold successfully!");
+    }
+
+    void showPortfolio(ArrayList<Stock> stocks) {
+        double totalValue = 0;
+        double totalInvestment = 0;
+
+        System.out.println("\n----- YOUR PORTFOLIO -----");
+
+        for (Stock stock : stocks) {
+            int quantity = portfolio.getOrDefault(stock.symbol, 0);
+
+            if (quantity > 0) {
+                double value = quantity * stock.price;
+                double investment = purchasePrices.get(stock.symbol);
+
+                totalValue += value;
+                totalInvestment += investment;
+
+                System.out.println(stock.symbol +
+                        " | Quantity: " + quantity +
+                        " | Current Value: Rs." + value);
+            }
+        }
+
+        System.out.println("Available Balance: Rs." + balance);
+        System.out.println("Portfolio Value: Rs." + totalValue);
+        System.out.println("Total Assets: Rs." + (balance + totalValue));
+        System.out.println("Profit/Loss: Rs." +
+                (totalValue - totalInvestment));
+    }
+
+    void saveData() {
+        try (PrintWriter writer =
+                new PrintWriter(new FileWriter("portfolio.txt"))) {
+
+            writer.println(username);
+            writer.println(balance);
+
+            for (String symbol : portfolio.keySet()) {
+                writer.println(symbol + "," +
+                        portfolio.get(symbol) + "," +
+                        purchasePrices.get(symbol));
+            }
+
+            System.out.println("Portfolio saved successfully!");
+
+        } catch (IOException e) {
+            System.out.println("Error saving portfolio!");
+        }
+    }
+}
+
+public class StockTradingPlatform {
+
+    public static void main(String[] args) {
+
+        Scanner sc = new Scanner(System.in);
+
+        ArrayList<Stock> stocks = new ArrayList<>();
+
+        stocks.add(new Stock("Apple", "AAPL", 190));
+        stocks.add(new Stock("Google", "GOOGL", 175));
+        stocks.add(new Stock("Amazon", "AMZN", 185));
+        stocks.add(new Stock("Microsoft", "MSFT", 420));
+        stocks.add(new Stock("Tesla", "TSLA", 250));
+
+        System.out.print("Enter your username: ");
+        User user = new User(sc.nextLine());
+
+        int choice;
+
+        do {
+            System.out.println("\n===== STOCK TRADING PLATFORM =====");
+            System.out.println("1. View Market Stocks");
+            System.out.println("2. Buy Stocks");
+            System.out.println("3. Sell Stocks");
+            System.out.println("4. View Portfolio");
+            System.out.println("5. Save Portfolio");
+            System.out.println("6. Exit");
+
+            System.out.print("Enter your choice: ");
+            choice = sc.nextInt();
+
+            switch (choice) {
+
+                case 1:
+                    System.out.println("\nAvailable Stocks:");
+                    for (Stock stock : stocks) {
+                        stock.display();
+                    }
+                    break;
+
+                case 2:
+                    System.out.print("Enter stock symbol: ");
+                    String buySymbol = sc.next().toUpperCase();
+
+                    Stock buyStock = null;
+
+                    for (Stock s : stocks) {
+                        if (s.symbol.equals(buySymbol)) {
+                            buyStock = s;
+                            break;
+                        }
+                    }
+
+                    if (buyStock != null) {
+                        System.out.print("Enter quantity: ");
+                        int quantity = sc.nextInt();
+                        user.buyStock(buyStock, quantity);
+                    } else {
+                        System.out.println("Stock not found!");
+                    }
+                    break;
+
+                case 3:
+                    System.out.print("Enter stock symbol: ");
+                    String sellSymbol = sc.next().toUpperCase();
+
+                    Stock sellStock = null;
+
+                    for (Stock s : stocks) {
+                        if (s.symbol.equals(sellSymbol)) {
+                            sellStock = s;
+                            break;
+                        }
+                    }
+
+                    if (sellStock != null) {
+                        System.out.print("Enter quantity: ");
+                        int quantity = sc.nextInt();
+                        user.sellStock(sellStock, quantity);
+                    } else {
+                        System.out.println("Stock not found!");
+                    }
+                    break;
+
+                case 4:
+                    user.showPortfolio(stocks);
+                    break;
+
+                case 5:
+                    user.saveData();
+                    break;
+
+                case 6:
+                    System.out.println("Thank you for using the platform!");
+                    break;
+
+                default:
+                    System.out.println("Invalid choice!");
+            }
+
+        } while (choice != 6);
+
+        sc.close();
+    }
+}
